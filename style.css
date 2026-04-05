@@ -1,0 +1,90 @@
+<?php
+require_once __DIR__ . '/auth.php';
+if (getCurrentUser()) { header('Location: dashboard.php'); exit; }
+?><!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title><?= e(SERVER_NAME) ?> — Вход</title>
+<link rel="stylesheet" href="style.css">
+<script src="fire.js" defer></script>
+</head>
+<body>
+<div class="login-wrap">
+  <div class="login-box animate-in">
+    <div class="text-center mb-8">
+      <div class="inline-block mb-4">
+        <div class="nav-logo" style="width:56px;height:56px;margin:0 auto">
+          <span style="font-size:1.25rem">R</span>
+        </div>
+      </div>
+      <h1 class="text-2xl font-bold text-white tracking-tight"><?= e(SERVER_NAME) ?></h1>
+      <p class="text-gray-500 text-sm mt-2">Панель управления</p>
+    </div>
+
+    <div class="card">
+      <form id="loginForm" class="space-y-4">
+        <div>
+          <label class="text-xs font-medium text-gray-500 uppercase tracking-wider" style="display:block;margin-bottom:6px">Логин</label>
+          <input type="text" id="login" class="input-field text-sm" placeholder="Логин от игры" required autocomplete="username">
+        </div>
+        <div>
+          <label class="text-xs font-medium text-gray-500 uppercase tracking-wider" style="display:block;margin-bottom:6px">Пароль</label>
+          <div class="relative">
+            <input type="password" id="password" class="input-field text-sm" style="padding-right:64px" placeholder="Пароль от игры" required autocomplete="current-password">
+            <button type="button" id="togglePw" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;color:#4b5563;cursor:pointer;font-size:0.75rem" class="text-xs">Показать</button>
+          </div>
+        </div>
+        <div id="error" class="alert alert-error" style="display:none"></div>
+        <button type="submit" id="submitBtn" class="btn-primary w-full text-sm" style="margin-top:8px">Войти</button>
+      </form>
+    </div>
+
+    <p class="text-center text-gray-600 text-xs mt-2 uppercase tracking-widest" style="margin-top:24px">Авторизация по игровым данным</p>
+  </div>
+</div>
+
+<script>
+const form = document.getElementById('loginForm');
+const errorEl = document.getElementById('error');
+const submitBtn = document.getElementById('submitBtn');
+const pwInput = document.getElementById('password');
+const togglePw = document.getElementById('togglePw');
+
+togglePw.onclick = () => {
+  const show = pwInput.type === 'password';
+  pwInput.type = show ? 'text' : 'password';
+  togglePw.textContent = show ? 'Скрыть' : 'Показать';
+};
+
+form.onsubmit = async (e) => {
+  e.preventDefault();
+  errorEl.style.display = 'none';
+  submitBtn.disabled = true;
+  submitBtn.innerHTML = '<span class="spinner spinner-sm spinner-white"></span>';
+  try {
+    const res = await fetch('api/login.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ login: document.getElementById('login').value, password: pwInput.value }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      errorEl.textContent = data.error || 'Ошибка авторизации';
+      errorEl.style.display = 'block';
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Войти';
+      return;
+    }
+    window.location.href = 'dashboard.php';
+  } catch (err) {
+    errorEl.textContent = 'Ошибка подключения к серверу';
+    errorEl.style.display = 'block';
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Войти';
+  }
+};
+</script>
+</body>
+</html>

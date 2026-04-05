@@ -1,0 +1,77 @@
+<?php
+require_once __DIR__ . '/../auth.php';
+require_once __DIR__ . '/../dictionaries.php';
+
+$user = requireAdmin();
+
+$search = trim($_GET['search'] ?? '');
+if (!$search) jsonResponse(['error' => 'Search query required'], 400);
+
+if (ctype_digit($search)) {
+    $characters = queryMain(
+        "SELECT uuid, firstname, lastname, lvl, money, bank, fraction, fractionlvl,
+                adminlvl, work, biz, warns, sim, createdate, time, kills, deaths
+         FROM characters WHERE uuid = ? AND IsDelete = 0", [(int)$search]
+    );
+} else {
+    $parts = preg_split('/[_ ]/', $search, 2);
+    if (count($parts) >= 2) {
+        $characters = queryMain(
+            "SELECT uuid, firstname, lastname, lvl, money, bank, fraction, fractionlvl,
+                    adminlvl, work, biz, warns, sim, createdate, time, kills, deaths
+             FROM characters WHERE firstname LIKE ? AND lastname LIKE ? AND IsDelete = 0",
+            ["%{$parts[0]}%", "%{$parts[1]}%"]
+        );
+    } else {
+        $characters = queryMain(
+            "SELECT uuid, firstname, lastname, lvl, money, bank, fraction, fractionlvl,
+                    adminlvl, work, biz, warns, sim, createdate, time, kills, deaths
+             FROM characters WHERE (firstname LIKE ? OR lastname LIKE ?) AND IsDelete = 0 LIMIT 20",
+            ["%{$search}%", "%{$search}%"]
+        );
+    }
+}
+
+$results = [];
+foreach ($characters as $char) {
+    $name = $char['firstname'] . '_' . $char['lastname'];
+    $uuid = $char['uuid'];
+
+    $accounts = queryMain(
+        "SELECT login, email, hwid, ip, socialclub, viplvl, redbucks
+         FROM accounts WHERE character1 = ? OR character2 = ? OR character3 = ?",
+        [$uuid, $uuid, $uuid]
+    );
+
+    $vehicles = queryMain('SELECT auto_id, number, model, health, fuel FROM vehicles WHERE holder = ?', [$name]);
+    $houses = queryMain('SELECT id, type, price FROM houses WHERE owner = ?', [$name]);
+    $businesses = queryMain('SELECT id, type, sellprice, money FROM businesses WHERE owner = ?', [$name]);
+    $bans = queryMain('SELECT uuid, name, time, until, ishard, reason, byadmin FROM banned WHERE uuid = ?', [$uuid]);
+
+    $moneyLogs = [];
+    try { $moneyLogs = queryLogs("SELECT time, `from`, `to`, amount, comment FROM moneylog WHERE `from` LIKE ? OR `to` LIKE ? ORDER BY time DESC LIMIT 20", ["%{$name}%", "%{$name}%"]); } catch (\Exception $e) {}
+
+    $adminLogs = [];
+    try { $adminLogs = queryLogs("SELECT time, admin, action, player FROM adminlog WHERE player LIKE ? ORDER BY time DESC LIMIT 20", ["%{$name}%"]); } catch (\Exception $e) {}
+
+    $sessions = [];
+    try { $sessions = queryLogs("SELECT `in`, `out`, id, name, ip, reason FROM idlog WHERE uuid = ? ORDER BY `in` DESC LIMIT 20", [$uuid]); } catch (\Exception $e) {}
+
+    $timeData = [];
+    try { $timeData = json_decode($char['time'] ?: '{}', true) ?: []; } catch (\Exception $e) {}
+
+    $char['name'] = $name;
+    $char['timeData'] = $timeData;
+    $char['account'] = $accounts[0] ?? null;
+    $char['vehicles'] = $vehicles;
+    $char['houses'] = $houses;
+    $char['businesses'] = $businesses;
+    $char['bans'] = $bans;
+    $char['moneyLogs'] = $moneyLogs;
+    $char['adminLogs'] = $adminLogs;
+    $char['sessions'] = $sessions;
+
+    $results[] = $char;
+}
+
+jsonResponse(['players' => $results]);
